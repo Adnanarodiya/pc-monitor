@@ -1,0 +1,50 @@
+PC Monitor
+==========
+A small app that shows what is using your PC: CPU, RAM, disk, GPU, temperatures,
+battery health, internet usage per app, and lets you close apps, clean memory
+and run an internet speed test. It opens as a page in your web browser, but it
+runs only on your own PC.
+
+Needs: Windows 10 or 11 (nothing else to install).
+
+
+HOW TO START
+------------
+1. Right-click the zip > "Extract All..." and put the folder somewhere permanent,
+   for example in Documents. (Don't run it from inside the zip.)
+
+2. Right-click PCMonitor.exe > "Run as administrator" > click Yes.
+   (Admin is needed for deep memory cleaning, per-app internet usage and SSD health.
+   Without admin it still works in "Limited mode".)
+
+3. If Windows shows "Windows protected your PC":
+   click "More info" > "Run anyway".
+   This appears because the app is home-made and not signed by a company.
+
+4. Your browser opens the dashboard. A small blue icon also appears in the
+   taskbar tray (near the clock).
+
+
+OPTIONAL: DESKTOP SHORTCUT THAT ALWAYS OPENS AS ADMIN
+-----------------------------------------------------
+Right-click PCMonitor.exe > Show more options > Send to > Desktop (create shortcut).
+Then right-click the new shortcut > Properties > Advanced... >
+tick "Run as administrator" > OK > OK.
+
+
+HOW TO CLOSE IT COMPLETELY
+--------------------------
+Click the power button (top right of the dashboard) > Exit,
+or right-click the tray icon > "Exit PC Monitor".
+Closing only the browser tab leaves the small tray app running.
+
+
+GOOD TO KNOW
+------------
+- "End" closes an app immediately. Unsaved work in that app is lost.
+  Core Windows processes are protected and cannot be ended.
+- The speed test uses about 150 MB of internet data each time you run it.
+- If your antivirus complains, it is because the app is unsigned and can close
+  other programs. You can allow it, or simply not use it.
+- To remove it: exit the app and delete the folder. It keeps a tiny settings
+  folder at %LOCALAPPDATA%\PCMonitor that you can delete too.

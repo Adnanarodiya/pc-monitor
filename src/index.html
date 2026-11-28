@@ -1,0 +1,915 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PC Monitor</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<style>
+:root{
+  --bg:#0a0c11; --bg2:#0e1118; --surface:#12161e; --surface2:#171c26; --raise:#1d2330;
+  --line:rgba(255,255,255,.065); --line2:rgba(255,255,255,.11);
+  --text:#e9edf5; --muted:#8a93a6; --dim:#5b6376;
+  --cpu:#4f8cff; --mem:#a173ff; --disk:#20c6a6; --net:#f6a623; --gpu:#3fd17a;
+  --ok:#35d07f; --warn:#f6a623; --bad:#ff5d6c;
+  --grad:linear-gradient(135deg,#3b82f6 0%,#8b5cf6 100%);
+  --r:16px; --r2:11px;
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+  --display:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html{scrollbar-color:#2a3040 transparent}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--font);-webkit-font-smoothing:antialiased;min-height:100vh;
+  background-image:radial-gradient(1100px 500px at 12% -10%,rgba(79,140,255,.10),transparent 60%),radial-gradient(900px 480px at 100% 0%,rgba(161,115,255,.09),transparent 60%);background-attachment:fixed}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+.num{font-variant-numeric:tabular-nums}
+svg{display:block}
+
+/* ---------- Splash ---------- */
+#splash{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:var(--bg);transition:opacity .5s ease,visibility .5s}
+#splash.hide{opacity:0;visibility:hidden}
+.sp{display:flex;flex-direction:column;align-items:center;gap:18px;width:280px}
+.sp-logo{width:88px;height:88px;border-radius:24px;background:var(--grad);display:grid;place-items:center;position:relative;
+  box-shadow:0 20px 60px -10px rgba(99,102,241,.55),inset 0 1px 0 rgba(255,255,255,.25);animation:float 3s ease-in-out infinite}
+.sp-logo::after{content:"";position:absolute;inset:-14px;border-radius:32px;border:1px solid rgba(139,92,246,.35);animation:ripple 2s ease-out infinite}
+.sp-logo path{stroke-dasharray:60;stroke-dashoffset:60;animation:draw 1.6s cubic-bezier(.6,0,.2,1) infinite}
+.sp h1{font:600 22px var(--display);margin:4px 0 0;letter-spacing:-.01em}
+.sp-status{color:var(--muted);font-size:13px;height:18px}
+.sp-bar{width:100%;height:4px;border-radius:4px;background:var(--surface2);overflow:hidden}
+.sp-bar i{display:block;height:100%;width:0;background:var(--grad);border-radius:4px;transition:width .45s ease}
+@keyframes draw{0%{stroke-dashoffset:60}55%{stroke-dashoffset:0}100%{stroke-dashoffset:-60}}
+@keyframes float{50%{transform:translateY(-5px)}}
+@keyframes ripple{0%{opacity:.9;transform:scale(.85)}100%{opacity:0;transform:scale(1.25)}}
+
+/* ---------- Layout ---------- */
+.top{position:sticky;top:0;z-index:20;background:rgba(10,12,17,.72);backdrop-filter:blur(16px) saturate(1.4);border-bottom:1px solid var(--line)}
+.top-in{max-width:1320px;margin:0 auto;padding:12px 28px;display:flex;align-items:center;gap:14px}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.brand .lg{width:38px;height:38px;border-radius:11px;background:var(--grad);display:grid;place-items:center;flex:none;box-shadow:0 6px 20px -6px rgba(99,102,241,.7),inset 0 1px 0 rgba(255,255,255,.25)}
+.brand h1{font:650 17px var(--display);margin:0;letter-spacing:-.01em}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.chip{font-size:11.5px;color:var(--muted);background:var(--surface2);border:1px solid var(--line);padding:1px 8px;border-radius:20px;white-space:nowrap}
+.chip.ok{color:var(--ok);border-color:rgba(53,208,127,.25);background:rgba(53,208,127,.08)}
+.chip.warn{color:var(--warn);border-color:rgba(246,166,35,.3);background:rgba(246,166,35,.08);cursor:pointer}
+.sp1{flex:1}
+.live{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);padding:0 6px}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--ok);position:relative}
+.live i::after{content:"";position:absolute;inset:-4px;border-radius:50%;background:var(--ok);opacity:.35;animation:ping 1.8s ease-out infinite}
+.live.paused i,.live.paused i::after{background:var(--warn);animation:none}
+.live.off i,.live.off i::after{background:var(--bad);animation:none}
+@keyframes ping{0%{transform:scale(.6);opacity:.5}100%{transform:scale(1.8);opacity:0}}
+.ib{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;color:var(--muted);border:1px solid var(--line);background:var(--surface);transition:.15s}
+.ib:hover{color:var(--text);background:var(--surface2);border-color:var(--line2)}
+.ib.exit:hover{color:var(--bad);border-color:rgba(255,93,108,.35)}
+.clean{display:flex;align-items:center;gap:8px;height:38px;padding:0 16px 0 13px;border-radius:10px;background:var(--grad);color:#fff;font-weight:600;font-size:13.5px;
+  box-shadow:0 8px 24px -8px rgba(99,102,241,.8),inset 0 1px 0 rgba(255,255,255,.22);transition:transform .15s,box-shadow .15s,filter .15s}
+.clean:hover{transform:translateY(-1px);filter:brightness(1.08);box-shadow:0 12px 28px -8px rgba(99,102,241,.9),inset 0 1px 0 rgba(255,255,255,.22)}
+.clean:active{transform:none}
+.clean:disabled{cursor:progress;filter:saturate(.7)}
+.clean .spin{display:none;width:15px;height:15px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
+.clean.busy .spin{display:block}.clean.busy svg{display:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+main{max-width:1320px;margin:0 auto;padding:22px 28px 56px}
+.reveal{opacity:0;transform:translateY(10px)}
+body.ready .reveal{animation:up .55s cubic-bezier(.2,.7,.2,1) forwards;animation-delay:var(--d,0s)}
+@keyframes up{to{opacity:1;transform:none}}
+.card{background:linear-gradient(180deg,var(--surface) 0%,var(--bg2) 100%);border:1px solid var(--line);border-radius:var(--r);position:relative}
+.h2{display:flex;align-items:center;gap:8px;margin:0 0 14px;font:600 14.5px var(--display)}
+.h2 small{font:500 12px var(--font);color:var(--dim)}
+.h2 .sp1{flex:1}
+
+/* ---------- Metric cards ---------- */
+.metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.tbadge{font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:6px;background:var(--surface2);color:var(--muted)}
+.hw{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:14px}
+.tile{padding:16px 18px}
+.tile .th{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.tile .th .m-ico{width:30px;height:30px;border-radius:9px}
+.tile .th b{font:600 14px var(--display);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .th small{color:var(--dim);font-size:11.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .th>div{min-width:0;flex:1}
+.big{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}
+.big b{font:650 28px/1 var(--display);letter-spacing:-.02em}
+.big span{color:var(--muted);font-size:12.5px}
+.tbar2{position:relative;height:6px;border-radius:4px;background:linear-gradient(90deg,#35d07f 0%,#35d07f 35%,#f6a623 62%,#ff5d6c 85%);opacity:.9;margin:4px 0 14px}
+.tbar2 i{position:absolute;top:-4px;width:4px;height:14px;border-radius:2px;background:#fff;box-shadow:0 0 0 2px var(--bg);transform:translateX(-2px);transition:left .6s}
+.rows div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--line);font-size:12.5px}
+.rows div:first-child{border-top:0}
+.rows span{color:var(--muted)}
+.rows b{font-weight:600;text-align:right}
+.badge2{font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;white-space:nowrap}
+.b-ok{color:var(--ok);background:rgba(53,208,127,.1)}.b-warn{color:var(--warn);background:rgba(246,166,35,.1)}.b-bad{color:var(--bad);background:rgba(255,93,108,.12)}
+.hint2{margin-top:10px;font-size:11.5px;color:var(--dim)}
+.metric{padding:16px 18px 0;overflow:hidden}
+.metric::before{content:"";position:absolute;inset:0 0 auto;height:1px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--c) 70%,transparent),transparent);opacity:.7}
+.m-head{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:12.5px;font-weight:600}
+.m-ico{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.m-body{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;min-height:66px}
+.m-val{font:650 34px/1 var(--display);letter-spacing:-.03em;transition:color .3s}
+.m-val small{font:500 15px var(--font);color:var(--muted);margin-left:3px;letter-spacing:0}
+.m-sub{color:var(--muted);font-size:12px;margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ring{width:62px;height:62px;flex:none;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:6}
+.ring .bgc{stroke:var(--surface2)}
+.ring .fg{stroke:var(--c);stroke-linecap:round;stroke-dasharray:163.36;stroke-dashoffset:163.36;transition:stroke-dashoffset .8s cubic-bezier(.2,.7,.2,1),stroke .3s}
+.netrows{display:flex;flex-direction:column;gap:6px;font-size:12.5px;text-align:right;color:var(--muted)}
+.netrows b{color:var(--text);font-weight:600}
+.chart{width:calc(100% + 36px);margin:10px -18px 0;height:64px}
+
+/* ---------- Mid grid ---------- */
+.mid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:14px;margin-bottom:14px}
+.pad{padding:18px 20px}
+.hog{display:grid;grid-template-columns:30px minmax(0,1fr) 72px 64px;align-items:center;gap:12px;padding:7px 8px;margin:0 -8px;border-radius:10px;transition:background .15s}
+.hog:hover{background:var(--surface2)}
+.hog .nm{min-width:0}
+.hog .nm b{display:block;font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hog .track{height:5px;margin-top:6px}
+.hog .v{text-align:right;font-weight:600;font-size:13px}
+.hog .v small{display:block;color:var(--dim);font-weight:500;font-size:11.5px}
+.ic{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex:none;overflow:hidden}
+.ic img{width:24px;height:24px}
+.ic.ph{background:var(--surface2);color:var(--muted);font-weight:700;font-size:12px;border:1px solid var(--line)}
+.track{height:8px;border-radius:6px;background:var(--surface2);overflow:hidden}
+.track i{display:block;height:100%;border-radius:6px;transition:width .7s cubic-bezier(.2,.7,.2,1)}
+.endbtn{height:28px;padding:0 11px;border-radius:8px;font-size:12px;font-weight:600;color:var(--bad);border:1px solid rgba(255,93,108,.28);background:rgba(255,93,108,.06);opacity:.0;transition:.15s;white-space:nowrap}
+.hog:hover .endbtn,tr:hover .endbtn,.endbtn:focus-visible{opacity:1}
+.endbtn:hover{background:rgba(255,93,108,.16);border-color:rgba(255,93,108,.5)}
+.side{display:flex;flex-direction:column;gap:14px}
+.memstack{display:flex;height:12px;border-radius:7px;overflow:hidden;background:var(--surface2);gap:2px}
+.memstack i{display:block;height:100%;transition:width .7s cubic-bezier(.2,.7,.2,1)}
+.legend{display:flex;gap:16px;margin-top:10px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend span::before{content:"";width:8px;height:8px;border-radius:3px;background:var(--c)}
+.legend b{color:var(--text);font-weight:600}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.kv div{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+.kv label{display:block;color:var(--dim);font-size:11.5px;font-weight:600}
+.kv b{font:600 15px var(--display)}
+.cleanbox{margin-top:14px;padding:12px 14px;border-radius:12px;border:1px dashed var(--line2);display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--muted)}
+.cleanbox b{color:var(--text)}
+.cleanbox .sp1{min-width:0}
+.mini{height:30px;padding:0 12px;border-radius:8px;font-size:12.5px;font-weight:600;background:var(--surface2);border:1px solid var(--line2);white-space:nowrap}
+.mini:hover{background:var(--raise)}
+.drive+.drive{margin-top:14px}
+.drive .t{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;margin-bottom:7px}
+.drive .t b{font-weight:600}
+.drive .t span{color:var(--muted);font-size:12px}
+
+/* ---------- Table ---------- */
+.tbl{padding:0}
+.tbar{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:11px;padding:3px;gap:2px}
+.seg button{padding:6px 13px;border-radius:8px;color:var(--muted);font-size:13px;font-weight:600;transition:.15s;white-space:nowrap}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--surface2);color:var(--text);box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 2px 8px rgba(0,0,0,.3)}
+.seg button em{font-style:normal;color:var(--dim);font-weight:500;margin-left:5px}
+.search{position:relative;flex:0 1 280px}
+.search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--dim)}
+.search input{width:100%;height:36px;padding:0 34px 0 34px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;outline:none;transition:.15s}
+.search input:focus{border-color:rgba(79,140,255,.5);box-shadow:0 0 0 3px rgba(79,140,255,.15)}
+.search kbd{position:absolute;right:9px;top:50%;transform:translateY(-50%);font:600 11px var(--font);color:var(--dim);border:1px solid var(--line2);border-radius:5px;padding:0 5px}
+.switch{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;cursor:pointer;user-select:none}
+.switch input{display:none}
+.switch i{width:32px;height:18px;border-radius:10px;background:var(--surface2);border:1px solid var(--line2);position:relative;transition:.2s}
+.switch i::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--muted);transition:.2s}
+.switch input:checked+i{background:var(--cpu);border-color:var(--cpu)}
+.switch input:checked+i::after{left:16px;background:#fff}
+table{width:100%;border-collapse:collapse}
+thead th{position:sticky;top:63px;z-index:5;background:var(--surface);font-size:11.5px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;text-align:right;padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none}
+thead th:first-child{text-align:left;padding-left:20px}
+thead th:hover{color:var(--muted)}
+thead th.on{color:var(--text)}
+thead th .ar{display:inline-block;width:10px;color:var(--cpu)}
+tbody td{padding:9px 14px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-size:13.5px}
+tbody tr{transition:background .12s}
+tbody tr:hover{background:rgba(255,255,255,.022)}
+tbody td:first-child{text-align:left;max-width:0;width:42%;padding-left:12px}
+tbody tr.kid td{font-size:12.5px;background:rgba(0,0,0,.18)}
+tbody tr.kid td:first-child{padding-left:62px}
+.nmc{display:flex;align-items:center;gap:11px;min-width:0}
+.car{width:18px;height:18px;flex:none;display:grid;place-items:center;color:var(--dim);border-radius:5px;transition:.15s}
+.car:hover{background:var(--surface2);color:var(--text)}
+.car svg{transition:transform .2s}
+.car.open svg{transform:rotate(90deg)}
+.nmc .tx{min-width:0}
+.nmc .tx div{overflow:hidden;text-overflow:ellipsis}
+.nmc .tx .a{font-weight:600}
+.nmc .tx .b{color:var(--dim);font-size:12px;margin-top:1px}
+.tag{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.03em;padding:1px 6px;border-radius:5px;margin-left:7px;vertical-align:1px;color:var(--cpu);background:rgba(79,140,255,.12)}
+.pill{display:inline-block;min-width:58px;padding:2px 8px;border-radius:7px;text-align:right}
+.muted{color:var(--dim)}
+.prot{font-size:11.5px;color:var(--dim);display:inline-flex;align-items:center;gap:5px}
+.empty{padding:46px;text-align:center;color:var(--dim)}
+.foot{padding:12px 20px;color:var(--dim);font-size:12px;display:flex;gap:8px;align-items:center}
+
+/* ---------- Overlays ---------- */
+.modal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(5,7,10,.6);backdrop-filter:blur(6px);opacity:0;visibility:hidden;transition:.2s}
+.modal.show{opacity:1;visibility:visible}
+.mbox{width:min(420px,92vw);background:var(--surface);border:1px solid var(--line2);border-radius:18px;padding:22px;box-shadow:0 30px 80px rgba(0,0,0,.55);transform:scale(.96);transition:transform .2s}
+.modal.show .mbox{transform:none}
+.mhead{display:flex;gap:14px;align-items:center;margin-bottom:10px}
+.mhead .ic{width:44px;height:44px;border-radius:12px;background:var(--surface2)}
+.mhead .ic img{width:32px;height:32px}
+.mbox h3{margin:0;font:650 17px var(--display)}
+.mbox p{margin:6px 0 20px;color:var(--muted);font-size:13.5px}
+.mrow{display:flex;justify-content:flex-end;gap:8px}
+.btn{height:38px;padding:0 16px;border-radius:10px;font-weight:600;font-size:13.5px;border:1px solid var(--line2);background:var(--surface2)}
+.btn:hover{background:var(--raise)}
+.btn.red{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn.red:hover{filter:brightness(1.1)}
+.btn.blue{background:var(--grad);border:0;color:#fff}
+#toast{position:fixed;left:50%;bottom:26px;z-index:45;transform:translate(-50%,20px);opacity:0;background:var(--raise);border:1px solid var(--line2);color:var(--text);padding:11px 16px;border-radius:12px;font-size:13.5px;box-shadow:0 16px 40px rgba(0,0,0,.45);transition:.25s;pointer-events:none;max-width:90vw;display:flex;gap:9px;align-items:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#result{position:fixed;right:24px;top:76px;z-index:30;width:340px;background:var(--surface);border:1px solid var(--line2);border-radius:18px;padding:18px;box-shadow:0 30px 70px rgba(0,0,0,.55);transform:translateX(30px);opacity:0;visibility:hidden;transition:.3s cubic-bezier(.2,.7,.2,1)}
+#result.show{transform:none;opacity:1;visibility:visible}
+#result .x{position:absolute;right:10px;top:10px;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--dim)}
+#result .x:hover{background:var(--surface2);color:var(--text)}
+.rs-top{display:flex;align-items:center;gap:12px}
+.rs-ok{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:rgba(53,208,127,.12);color:var(--ok)}
+.rs-big{font:700 28px/1.1 var(--display);letter-spacing:-.02em;margin-top:12px}
+.rs-big small{font:500 14px var(--font);color:var(--muted)}
+.rs-cmp{display:grid;grid-template-columns:52px 1fr 54px;gap:8px 10px;align-items:center;font-size:12px;color:var(--muted);margin:14px 0}
+.rs-cmp .track{height:7px}
+.rs-steps{margin:0;padding:0;list-style:none;font-size:12.5px;color:var(--muted)}
+.rs-steps li{display:flex;gap:8px;align-items:center;padding:2px 0}
+.rs-steps li::before{content:"✓";color:var(--ok);font-weight:700;width:12px}
+.rs-steps li.no::before{content:"–";color:var(--dim)}
+.rs-note{margin-top:12px;padding:10px 12px;border-radius:10px;background:rgba(246,166,35,.08);border:1px solid rgba(246,166,35,.25);font-size:12.5px;color:var(--muted)}
+.rs-note b{color:var(--warn)}
+.stopped{min-height:70vh;display:grid;place-items:center;text-align:center;color:var(--muted)}
+.stopped h2{color:var(--text);font:650 22px var(--display)}
+.sec{display:flex;align-items:center;gap:8px;height:38px;padding:0 14px 0 12px;border-radius:10px;border:1px solid var(--line2);background:var(--surface);font-weight:600;font-size:13.5px;transition:.15s}
+.sec:hover{background:var(--surface2)}
+.sec svg{color:var(--net)}
+.link{font-size:12px;font-weight:600;color:var(--net);opacity:.85;padding:2px 4px;border-radius:6px}
+.link:hover{opacity:1;background:rgba(246,166,35,.1)}
+.m-head .sp1{flex:1}
+.nrow{display:grid;grid-template-columns:minmax(0,1.6fr) 110px 110px minmax(0,1.2fr) 150px;align-items:center;gap:14px;padding:9px 20px;border-bottom:1px solid var(--line);font-size:13.5px}
+.nrow:last-child{border-bottom:0}
+.nrow.h{font-size:11.5px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;padding-top:10px;padding-bottom:10px}
+.nrow .r{text-align:right}
+.nrow .nmc b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.nrow.idle{opacity:.55}
+.dn{color:#5fb0ff}.upc{color:#f6a623}
+.share{display:flex;height:6px;border-radius:4px;overflow:hidden;background:var(--surface2)}
+.share i{display:block;height:100%;transition:width .6s}
+.nempty{padding:34px 20px;text-align:center;color:var(--dim)}
+.sbox{width:min(460px,94vw);position:relative}
+.sbox .x{position:absolute;right:12px;top:12px;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--dim)}
+.sbox .x:hover{background:var(--surface2);color:var(--text)}
+.gauge{position:relative;width:280px;margin:14px auto 0}
+.gauge svg{width:100%;height:auto;overflow:visible}
+#gArc{transition:stroke-dashoffset .35s ease}
+.gval{position:absolute;left:0;right:0;top:82px;text-align:center}
+.gval .num{font:700 42px/1 var(--display);letter-spacing:-.03em}
+.gval small{color:var(--muted);font-size:13px}
+.gph{margin-top:6px;font-size:12px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+.sprog{height:4px;border-radius:4px;background:var(--surface2);overflow:hidden;margin:4px 0 16px}
+.sprog i{display:block;height:100%;width:0;background:var(--grad);transition:width .3s}
+.stiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stiles div{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;transition:.2s}
+.stiles div.on{border-color:rgba(139,92,246,.6);box-shadow:0 0 0 3px rgba(139,92,246,.12)}
+.stiles label{display:block;font-size:11.5px;font-weight:600;color:var(--dim)}
+.stiles b{display:block;font:650 22px/1.2 var(--display);margin-top:2px}
+.stiles small{color:var(--dim);font-size:11.5px}
+@media (max-width:1250px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:1100px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.mid{grid-template-columns:1fr}}
+@media (max-width:640px){.chips,.live{display:none}main,.top-in{padding-left:14px;padding-right:14px}}
+</style>
+</head>
+<body>
+
+<div id="splash">
+  <div class="sp">
+    <div class="sp-logo"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 13h4l2.2-6.2 4.1 11.4 2.3-6.2h4.4"/></svg></div>
+    <h1>PC Monitor</h1>
+    <div class="sp-status" id="spStatus">Connecting…</div>
+    <div class="sp-bar"><i id="spBar"></i></div>
+  </div>
+</div>
+
+<div class="top">
+  <div class="top-in">
+    <div class="brand">
+      <div class="lg"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 13h4l2.2-6.2 4.1 11.4 2.3-6.2h4.4"/></svg></div>
+      <div>
+        <h1>PC Monitor</h1>
+        <div class="chips" id="chips"></div>
+      </div>
+    </div>
+    <div class="sp1"></div>
+    <div class="live" id="live"><i></i><span id="liveTxt">Live</span></div>
+    <button class="ib" id="pauseBtn" title="Pause updates"><svg id="pauseIco" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg></button>
+    <button class="sec" id="speedBtn" title="Test your internet speed"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-5"/><path d="M3.5 18a9.5 9.5 0 1 1 17 0"/><circle cx="12" cy="14" r="1.4" fill="currentColor"/></svg><span>Speed test</span></button>
+    <button class="clean" id="cleanBtn" title="Free up RAM like Mem Reduct"><span class="spin"></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8L4 10.6l6.1 1.9L12 18.3l1.9-5.8 6.1-1.9-6.1-1.8z"/><path d="M5 3v4M3 5h4M19 17v4M17 19h4"/></svg><span id="cleanTxt">Clean memory</span></button>
+    <button class="ib exit" id="quitBtn" title="Exit PC Monitor"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></button>
+  </div>
+</div>
+
+<main id="main">
+  <section class="metrics">
+    <div class="card metric reveal" style="--c:var(--cpu);--d:.05s">
+      <div class="m-head"><span class="m-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg></span>CPU</div>
+      <div class="m-body"><div><div class="m-val num" id="cpuV">0<small>%</small></div><div class="m-sub num" id="cpuD">&nbsp;</div></div>
+        <svg class="ring" viewBox="0 0 62 62"><circle class="bgc" cx="31" cy="31" r="26"/><circle class="fg" id="cpuR" cx="31" cy="31" r="26"/></svg></div>
+      <svg class="chart" id="cpuC" viewBox="0 0 300 64" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="card metric reveal" style="--c:var(--mem);--d:.1s">
+      <div class="m-head"><span class="m-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 17v3M10 17v3M14 17v3M18 17v3M6 11h2M11 11h2M16 11h2"/></svg></span>Memory</div>
+      <div class="m-body"><div><div class="m-val num" id="memV">0<small>%</small></div><div class="m-sub num" id="memD">&nbsp;</div></div>
+        <svg class="ring" viewBox="0 0 62 62"><circle class="bgc" cx="31" cy="31" r="26"/><circle class="fg" id="memR" cx="31" cy="31" r="26"/></svg></div>
+      <svg class="chart" id="memC" viewBox="0 0 300 64" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="card metric reveal" style="--c:var(--disk);--d:.15s">
+      <div class="m-head"><span class="m-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></span>Disk</div>
+      <div class="m-body"><div><div class="m-val num" id="dskV">0<small>%</small></div><div class="m-sub num" id="dskD">&nbsp;</div></div>
+        <svg class="ring" viewBox="0 0 62 62"><circle class="bgc" cx="31" cy="31" r="26"/><circle class="fg" id="dskR" cx="31" cy="31" r="26"/></svg></div>
+      <svg class="chart" id="dskC" viewBox="0 0 300 64" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="card metric reveal" style="--c:var(--gpu);--d:.18s">
+      <div class="m-head"><span class="m-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="9" cy="12" r="3"/><path d="M15 10h3M15 14h3M6 18v2M10 18v2"/></svg></span>GPU<span class="sp1"></span><span class="tbadge" id="gpuT"></span></div>
+      <div class="m-body"><div style="min-width:0"><div class="m-val num" id="gpuV">0<small>%</small></div><div class="m-sub num" id="gpuD">&nbsp;</div></div>
+        <svg class="ring" viewBox="0 0 62 62"><circle class="bgc" cx="31" cy="31" r="26"/><circle class="fg" id="gpuR" cx="31" cy="31" r="26"/></svg></div>
+      <svg class="chart" id="gpuC" viewBox="0 0 300 64" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="card metric reveal" style="--c:var(--net);--d:.2s">
+      <div class="m-head"><span class="m-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg></span>Network<span class="sp1"></span><button class="link" id="speedBtn2">Test speed →</button></div>
+      <div class="m-body"><div><div class="m-val num" id="netV">0<small>KB/s</small></div><div class="m-sub">Total traffic</div></div>
+        <div class="netrows num"><div>↓ <b id="netDn">–</b></div><div>↑ <b id="netUp">–</b></div></div></div>
+      <svg class="chart" id="netC" viewBox="0 0 300 64" preserveAspectRatio="none"></svg>
+    </div>
+  </section>
+
+  <section class="mid">
+    <div class="card pad reveal" style="--d:.25s">
+      <div class="h2">Using the most memory<small>grouped by app</small><span class="sp1"></span><small id="hogTotal"></small></div>
+      <div id="hogs"></div>
+    </div>
+    <div class="side">
+      <div class="card pad reveal" style="--d:.3s">
+        <div class="h2">Memory<span class="sp1"></span><small class="num" id="memTot"></small></div>
+        <div class="memstack"><i id="msUsed" style="background:var(--mem)"></i><i id="msFree" style="background:#2b3242"></i></div>
+        <div class="legend num"><span style="--c:var(--mem)">In use <b id="lgUsed">–</b></span><span style="--c:#3a4357">Available <b id="lgFree">–</b></span><span style="--c:var(--warn)">Committed <b id="lgCommit">–</b></span></div>
+        <div class="cleanbox"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><div class="sp1" id="lastClean">Not cleaned yet this session</div><button class="mini" id="cleanBtn2">Clean now</button></div>
+      </div>
+      <div class="card pad reveal" style="--d:.35s">
+        <div class="h2">Storage</div>
+        <div id="drives"></div>
+        <div class="kv num" id="sysKv"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="reveal" style="--d:.38s;margin-bottom:14px">
+    <div class="h2" style="margin:4px 2px 12px">Hardware &amp; health<small>temperatures, speeds and wear</small></div>
+    <div class="hw" id="hw"></div>
+  </section>
+
+  <section class="card tbl reveal" style="--d:.4s">
+    <div class="tbar">
+      <div class="seg" id="tabs">
+        <button data-t="apps" class="on">Apps<em id="cApps"></em></button>
+        <button data-t="bg">Background<em id="cBg"></em></button>
+        <button data-t="sys">Windows<em id="cSys"></em></button>
+        <button data-t="all">All<em id="cAll"></em></button>
+      </div>
+      <div class="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" placeholder="Search apps and processes" autocomplete="off"><kbd>/</kbd></div>
+      <label class="switch"><input type="checkbox" id="grp" checked><i></i>Group by app</label>
+      <span class="sp1"></span>
+      <span class="muted num" id="shown" style="font-size:12.5px"></span>
+    </div>
+    <table>
+      <thead><tr id="head">
+        <th data-k="name">Name<span class="ar"></span></th>
+        <th data-k="count">Processes<span class="ar"></span></th>
+        <th data-k="cpu">CPU<span class="ar"></span></th>
+        <th data-k="ws" title="Physical RAM in use right now">Memory<span class="ar"></span></th>
+        <th data-k="priv" title="Memory reserved by the app (part may be swapped to disk)">Committed<span class="ar"></span></th>
+        <th data-k="io" title="Read + write activity per second">Disk I/O<span class="ar"></span></th>
+        <th data-k="gpu" title="Graphics card usage">GPU<span class="ar"></span></th>
+        <th style="cursor:default;width:96px"></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="foot"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/></svg>Ending an app closes it right away, and unsaved work in it is lost. Core Windows processes are protected.</div>
+  </section>
+
+  <section class="card tbl reveal" style="--d:.45s;margin-top:14px" id="netSec">
+    <div class="tbar">
+      <div class="h2" style="margin:0"><span class="m-ico" style="--c:var(--net)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg></span>Internet usage by app<small id="netNote">live · totals since PC Monitor opened</small></div>
+      <span class="sp1"></span>
+      <span class="muted num" id="netSum" style="font-size:12.5px"></span>
+    </div>
+    <div id="netBody"></div>
+  </section>
+</main>
+
+<div class="modal" id="speed"><div class="mbox sbox">
+  <button class="x" id="spX" title="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  <h3>Internet speed test</h3>
+  <div class="muted" style="font-size:12.5px;margin-top:3px" id="stSrv">Tests against the nearest Cloudflare server. Takes about 15 seconds.</div>
+  <div class="gauge">
+    <svg viewBox="0 0 240 168"><defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
+      <path d="M42.06 150 A90 90 0 1 1 197.94 150" fill="none" stroke="#1d2330" stroke-width="14" stroke-linecap="round"/>
+      <path id="gArc" d="M42.06 150 A90 90 0 1 1 197.94 150" fill="none" stroke="url(#gg)" stroke-width="14" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/>
+      <g id="gTicks" font-size="9" fill="#5b6376" text-anchor="middle"></g>
+    </svg>
+    <div class="gval"><div class="num" id="gNum">0</div><small id="gUnit">Mbps</small><div class="gph" id="gPh">Ready</div></div>
+  </div>
+  <div class="sprog"><i id="stBar"></i></div>
+  <div class="stiles num">
+    <div id="tPing"><label>Ping</label><b id="rPing">–</b><small id="rJit">jitter –</small></div>
+    <div id="tDown"><label>↓ Download</label><b id="rDown">–</b><small>Mbps</small></div>
+    <div id="tUp"><label>↑ Upload</label><b id="rUp">–</b><small>Mbps</small></div>
+  </div>
+  <div class="mrow" style="align-items:center;margin-top:18px"><span class="muted sp1" style="font-size:12px" id="stData"></span><button class="btn" id="stClose">Close</button><button class="btn blue" id="stGo">Start test</button></div>
+</div></div>
+
+<div class="modal" id="modal"><div class="mbox">
+  <div class="mhead"><div class="ic" id="mIc"></div><div><h3 id="mT"></h3></div></div>
+  <p id="mP"></p>
+  <div class="mrow"><button class="btn" id="mNo">Cancel</button><button class="btn red" id="mYes">End</button></div>
+</div></div>
+
+<div id="result">
+  <button class="x" id="rsX" title="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  <div class="rs-top"><div class="rs-ok"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div><div><b id="rsTitle">Memory cleaned</b><div class="muted" style="font-size:12px" id="rsSub"></div></div></div>
+  <div class="rs-big num" id="rsBig"></div>
+  <div class="rs-cmp num">
+    <span>Before</span><div class="track"><i id="rsB" style="background:var(--bad)"></i></div><span id="rsBv" style="text-align:right"></span>
+    <span>After</span><div class="track"><i id="rsA" style="background:var(--ok)"></i></div><span id="rsAv" style="text-align:right"></span>
+  </div>
+  <ul class="rs-steps" id="rsSteps"></ul>
+  <div class="rs-note" id="rsNote" hidden><b>Quick clean only.</b> A deep clean like Mem Reduct needs admin rights.<div style="margin-top:9px"><button class="btn blue" id="elevBtn" style="height:32px;font-size:12.5px">Restart as admin</button></div></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const TOKEN = "__TOKEN__";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const CIRC = 163.36, HMAX = 60;
+const H = {cpu:[], mem:[], dsk:[], net:[], gpu:[]};
+let data = null, paused = false, tab = "apps", sortK = "ws", sortDir = -1, timer = null, stopped = false, busy = false, lastClean = null;
+const expanded = new Set();
+
+const fmtB = (b, d = 1) => { if (b == null || isNaN(b)) return "–"; const u = ["B","KB","MB","GB","TB"]; let i = 0; b = +b; while (b >= 1024 && i < u.length - 1){ b /= 1024; i++; } return (i < 2 ? Math.round(b) : b.toFixed(b >= 100 ? 0 : d)) + " " + u[i]; };
+const fmtRate = b => b < 1024 ? "0 KB/s" : fmtB(b) + "/s";
+const fmtUp = s => { const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + "d " : "") + h + "h " + m + "m"; };
+const lvl = p => p >= 85 ? "var(--bad)" : p >= 65 ? "var(--warn)" : "";
+const ago = t => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : Math.round(s / 3600) + " h ago"; };
+
+async function api(path, method = "GET"){
+  const r = await fetch(path, {method, headers:{"X-Token":TOKEN}, cache:"no-store"});
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+/* ---------- Charts ---------- */
+let gid = 0;
+function chart(el, arr, color, max){
+  if (!el._init){
+    const id = "g" + (++gid);
+    el.innerHTML = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".32"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+      <path d="M0 16H300M0 32H300M0 48H300" stroke="rgba(255,255,255,.045)" stroke-width="1" vector-effect="non-scaling-stroke"/>
+      <path class="a" fill="url(#${id})"/><path class="l" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+    el._init = true;
+  }
+  const m = max ?? Math.max(100 * 1024, ...arr) * 1.15;
+  if (arr.length < 2){ el.querySelector(".a").setAttribute("d", ""); el.querySelector(".l").setAttribute("d", ""); return; }
+  const span = Math.max(arr.length - 1, 12);
+  const pts = arr.map((v, i) => [i / span * 300, 62 - Math.min(1, v / m) * 54]);
+  const line = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("");
+  el.querySelector(".l").setAttribute("d", line);
+  const last = pts[pts.length - 1];
+  el.querySelector(".a").setAttribute("d", line + `L${last[0].toFixed(1)} 64L0 64Z`);
+}
+const ring = (el, pct, color) => { el.style.strokeDashoffset = CIRC * (1 - Math.min(100, Math.max(0, pct)) / 100); el.style.stroke = color || ""; };
+const push = (a, v) => { a.push(v); if (a.length > HMAX) a.shift(); };
+
+function icon(exe, name, cls = "ic"){
+  const letter = esc((name || "?")[0].toUpperCase());
+  if (!exe) return `<span class="${cls} ph">${letter}</span>`;
+  return `<span class="${cls}"><img src="/icon?t=${TOKEN}&p=${encodeURIComponent(exe)}" alt="" onerror="this.parentNode.classList.add('ph');this.parentNode.textContent='${letter}'"></span>`;
+}
+
+function groups(){
+  const by = new Map();
+  for (const p of data.procs){
+    const k = p.name.toLowerCase();
+    let g = by.get(k);
+    if (!g){ g = {key:k, name:p.name, desc:"", title:"", exe:"", count:0, cpu:0, ws:0, priv:0, io:0, gpu:0, app:false, prot:true, self:false, kids:[]}; by.set(k, g); }
+    g.count++; g.cpu += p.cpu; g.ws += p.ws; g.priv += p.priv; g.io += p.io; g.gpu = Math.min(100, g.gpu + (p.gpu || 0));
+    g.app ||= p.app; g.prot &&= p.prot; g.self ||= p.self;
+    if (!g.desc && p.desc) g.desc = p.desc;
+    if (!g.title && p.title) g.title = p.title;
+    if (!g.exe && p.exe) g.exe = p.exe;
+    g.kids.push(p);
+  }
+  return [...by.values()];
+}
+
+function endBtn(r, child){
+  if (r.self) return `<span class="prot">This app</span>`;
+  if (r.prot) return `<span class="prot" title="Core Windows process"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Protected</span>`;
+  const n = esc(r.desc || r.name);
+  if (child || !r.kids) return `<button class="endbtn" data-pid="${r.pid}" data-n="${n}" data-exe="${esc(r.exe)}" data-ws="${r.ws}">End</button>`;
+  return `<button class="endbtn" data-name="${esc(r.name)}" data-n="${n}" data-c="${r.count}" data-exe="${esc(r.exe)}" data-ws="${r.ws}">${r.count > 1 ? "End all" : "End"}</button>`;
+}
+
+const heat = (v, lo, hi, txt, col) => {
+  const a = Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+  return a <= 0 ? `<span class="pill">${txt}</span>` : `<span class="pill" style="background:color-mix(in srgb,${col} ${Math.round(8 + a * 26)}%,transparent);color:color-mix(in srgb,${col} ${Math.round(40 + a * 60)}%,var(--text))">${txt}</span>`;
+};
+
+/* ---------- Render ---------- */
+function render(){
+  const d = data, used = d.memTotal - d.memAvail, memPct = used / d.memTotal * 100;
+  $("chips").innerHTML = [esc(d.machine), esc((d.cpuName || d.cores + " cores").replace(/\(R\)|\(TM\)|CPU|@.*$/g, "").replace(/\s+/g, " ").trim()), fmtB(d.memTotal, 0) + " RAM", "Up " + fmtUp(d.uptime)]
+    .map(x => `<span class="chip">${x}</span>`).join("") +
+    (d.battery != null ? `<span class="chip">${d.charging ? "⚡ " : ""}${d.battery}% battery</span>` : "") +
+    (d.elevated ? `<span class="chip ok">Admin</span>` : `<span class="chip warn" id="limChip" title="Restart PC Monitor with admin rights for a deep memory clean">Limited mode</span>`);
+
+  if (d.warm){ push(H.cpu, d.cpu); push(H.mem, memPct); push(H.dsk, d.diskActive); push(H.net, d.netRx + d.netTx); }
+  $("cpuV").innerHTML = `${Math.round(d.cpu)}<small>%</small>`; $("cpuV").style.color = lvl(d.cpu);
+  $("cpuD").textContent = `${d.procs.length} processes · ${d.cores} cores`;
+  ring($("cpuR"), d.cpu, lvl(d.cpu));
+  $("memV").innerHTML = `${Math.round(memPct)}<small>%</small>`; $("memV").style.color = lvl(memPct);
+  $("memD").textContent = `${fmtB(used)} of ${fmtB(d.memTotal)}`;
+  ring($("memR"), memPct, lvl(memPct));
+  $("dskV").innerHTML = `${Math.round(d.diskActive)}<small>%</small>`; $("dskV").style.color = lvl(d.diskActive);
+  $("dskD").textContent = `R ${fmtRate(d.diskRead)} · W ${fmtRate(d.diskWrite)}`;
+  ring($("dskR"), d.diskActive, lvl(d.diskActive));
+  const tot = fmtRate(d.netRx + d.netTx).split(" ");
+  $("netV").innerHTML = `${tot[0]}<small>${tot[1]}</small>`;
+  $("netDn").textContent = fmtRate(d.netRx); $("netUp").textContent = fmtRate(d.netTx);
+  renderGpuCard(d);
+  renderHw(d, memPct);
+  chart($("cpuC"), H.cpu, "#4f8cff", 100); chart($("memC"), H.mem, "#a173ff", 100);
+  chart($("dskC"), H.dsk, "#20c6a6", 100); chart($("netC"), H.net, "#f6a623");
+
+  // Memory panel
+  const commit = d.commitTotal - d.commitAvail;
+  $("msUsed").style.width = memPct + "%"; $("msFree").style.width = (100 - memPct) + "%";
+  $("lgUsed").textContent = fmtB(used); $("lgFree").textContent = fmtB(d.memAvail); $("lgCommit").textContent = fmtB(commit);
+  $("memTot").textContent = fmtB(d.memTotal) + " total";
+  if (lastClean) $("lastClean").innerHTML = `Last clean <b>${ago(lastClean.t)}</b> · freed <b>${fmtB(lastClean.freed)}</b>`;
+  else if (memPct >= 80) $("lastClean").innerHTML = `<b style="color:var(--warn)">RAM is ${Math.round(memPct)}% full</b>. A clean may help.`;
+
+  $("drives").innerHTML = d.drives.map(v => { const p = (v.total - v.free) / v.total * 100;
+    return `<div class="drive"><div class="t"><b>${esc(v.name)} ${esc(v.label || "Local Disk")}</b><span class="num">${fmtB(v.free)} free of ${fmtB(v.total, 0)}</span></div>
+      <div class="track"><i style="width:${p.toFixed(1)}%;background:${lvl(p) || "var(--disk)"}"></i></div></div>`; }).join("");
+  $("sysKv").innerHTML = [["Processes", d.procs.length], ["Threads", d.threads.toLocaleString()], ["Handles", d.handles.toLocaleString()], ["Uptime", fmtUp(d.uptime)]]
+    .map(([k, v]) => `<div><label>${k}</label><b>${v}</b></div>`).join("");
+
+  const gs = groups();
+  const hogs = [...gs].sort((a, b) => b.ws - a.ws).slice(0, 7), top = hogs[0]?.ws || 1;
+  $("hogTotal").textContent = "";
+  $("hogs").innerHTML = hogs.map((g, i) => {
+    const col = ["#a173ff","#8f7bff","#7c84ff","#6a8dff","#5b95ff","#4f9cff","#45a3ff"][i];
+    return `<div class="hog">${icon(g.exe, g.name)}<div class="nm"><b>${esc(g.desc || g.name)}</b><div class="track"><i style="width:${(g.ws / top * 100).toFixed(1)}%;background:${col}"></i></div></div>
+      <div class="v num">${fmtB(g.ws)}<small>${g.count} process${g.count > 1 ? "es" : ""}</small></div><div style="text-align:right">${endBtn(g, false)}</div></div>`;
+  }).join("");
+
+  renderTable(gs);
+  renderNet(d);
+}
+
+const tempLvl = t => t >= 85 ? "b-bad" : t >= 70 ? "b-warn" : "b-ok";
+const tempWord = t => t >= 85 ? "Hot" : t >= 70 ? "Warm" : "Cool";
+const short = n => (n || "").replace(/NVIDIA GeForce /i, "").replace(/Intel /i, "Intel ").trim();
+const ghz = m => (m / 1000).toFixed(2) + " GHz";
+const tbar = t => `<div class="tbar2" title="30 °C → 100 °C"><i style="left:${Math.max(0, Math.min(100, (t - 30) / 70 * 100)).toFixed(1)}%"></i></div>`;
+const pstateTxt = p => !p ? "" : p === "P0" ? "P0 · full power" : p === "P8" ? "P8 · idle, saving power" : p + (+p.slice(1) >= 5 ? " · power saving" : " · active");
+
+function renderGpuCard(d){
+  const gs = d.gpus || [];
+  if (!gs.length){ $("gpuV").innerHTML = "–"; $("gpuD").textContent = "No GPU data"; return; }
+  const top = gs.reduce((a, b) => b.util > a.util ? b : a, gs[0]);
+  const nv = gs.find(g => g.nvidia);
+  const u = top.util;
+  if (d.warm) push(H.gpu, u);
+  $("gpuV").innerHTML = `${Math.round(u)}<small>%</small>`; $("gpuV").style.color = lvl(u);
+  ring($("gpuR"), u, lvl(u));
+  $("gpuD").textContent = gs.map(g => `${short(g.name).split(" ")[0] === "Intel" ? "Intel" : short(g.name)} ${Math.round(g.util)}%`).join(" · ");
+  const t = nv && nv.temp != null ? nv.temp : null;
+  $("gpuT").textContent = t != null ? t + "°C" : "";
+  $("gpuT").className = "tbadge" + (t != null ? " badge2 " + tempLvl(t) : "");
+  chart($("gpuC"), H.gpu, "#3fd17a", 100);
+}
+
+function renderHw(d, memPct){
+  const s = d.sensors || {}, tiles = [];
+  const ico = (c, path) => `<span class="m-ico" style="--c:${c}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">${path}</svg></span>`;
+  const rows = r => `<div class="rows">${r.filter(Boolean).map(([k, v]) => `<div><span>${k}</span><b class="num">${v}</b></div>`).join("")}</div>`;
+
+  // CPU
+  const cpuName = (d.cpuName || "CPU").replace(/\(R\)|\(TM\)|CPU|@.*$/g, "").replace(/\s+/g, " ").trim();
+  tiles.push(`<div class="card tile"><div class="th">${ico("var(--cpu)", '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>')}<div><b>Processor</b><small>${esc(cpuName)}</small></div>${s.cpuTemp != null ? `<span class="badge2 ${tempLvl(s.cpuTemp)}">${tempWord(s.cpuTemp)}</span>` : ""}</div>
+    <div class="big"><b class="num">${s.cpuTemp != null ? Math.round(s.cpuTemp) + "°C" : "–"}</b><span>temperature</span></div>${s.cpuTemp != null ? tbar(s.cpuTemp) : ""}
+    ${rows([s.cpuMHz && ["Speed now", ghz(s.cpuMHz)], s.cpuBaseMHz && ["Base speed", ghz(s.cpuBaseMHz)], ["Usage", Math.round(d.cpu) + "%"], ["Cores (threads)", d.cores]])}
+    <div class="hint2">Temperature from the laptop's thermal sensor near the CPU.</div></div>`);
+
+  // GPUs
+  for (const g of d.gpus || []){
+    if (g.nvidia){
+      const vp = g.vramTotal ? g.vramUsed / g.vramTotal * 100 : 0;
+      tiles.push(`<div class="card tile"><div class="th">${ico("var(--gpu)", '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="9" cy="12" r="3"/><path d="M15 10h3M15 14h3"/>')}<div><b>${esc(short(g.name))}</b><small>Dedicated graphics · NVIDIA</small></div>${g.temp != null ? `<span class="badge2 ${tempLvl(g.temp)}">${tempWord(g.temp)}</span>` : ""}</div>
+        <div class="big"><b class="num">${g.temp != null ? g.temp + "°C" : "–"}</b><span>${Math.round(g.util)}% busy</span></div>${g.temp != null ? tbar(g.temp) : ""}
+        ${rows([g.vramTotal && ["Video memory", `${fmtB(g.vramUsed)} / ${fmtB(g.vramTotal, 0)}`], g.power != null && ["Power draw", g.power + " W"], g.clock != null && ["Clock", `${g.clock} / ${g.clockMax || "?"} MHz`], g.fan != null && ["Fan", g.fan + "%"], g.pstate && ["Mode", pstateTxt(g.pstate)]])}
+        ${g.vramTotal ? `<div class="track" style="height:5px;margin-top:8px"><i style="width:${vp.toFixed(1)}%;background:var(--gpu)"></i></div>` : ""}</div>`);
+    } else {
+      tiles.push(`<div class="card tile"><div class="th">${ico("#5fb0ff", '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>')}<div><b>${esc(short(g.name))}</b><small>${g.integrated ? "Built-in graphics · runs your screen" : "Graphics"}</small></div></div>
+        <div class="big"><b class="num">${Math.round(g.util)}%</b><span>busy</span></div><div class="track" style="height:6px;margin:4px 0 14px"><i style="width:${Math.min(100, g.util)}%;background:#5fb0ff"></i></div>
+        ${rows([["Shared memory used", fmtB(g.shared)], g.dedicated > 0 && ["Dedicated memory", fmtB(g.dedicated)], g.engine && ["Busiest part", g.engine.replace(/_\d+$/, "").replace("VideoDecode", "Video decode").replace("VideoProcessing", "Video processing")]])}
+        <div class="hint2">Shares your system RAM. Light apps and video use this GPU; games use the NVIDIA one.</div></div>`);
+    }
+  }
+
+  // Disks
+  for (const k of d.disks || []){
+    const hb = k.health === "Healthy" ? "b-ok" : k.health === "Warning" ? "b-warn" : "b-bad";
+    const life = k.wear != null ? 100 - k.wear : null;
+    tiles.push(`<div class="card tile"><div class="th">${ico("var(--disk)", '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6"/><circle cx="16" cy="15.5" r="1.2" fill="currentColor"/>')}<div><b>${esc(k.kind)}${k.bus ? " · " + esc(k.bus) : ""}</b><small>${esc((k.name || "").replace(/_/g, " "))}</small></div><span class="badge2 ${hb}">${esc(k.health)}</span></div>
+      <div class="big"><b class="num">${k.temp != null ? k.temp + "°C" : fmtB(k.size, 0)}</b><span>${k.temp != null ? "temperature" : "capacity"}</span></div>${k.temp != null ? tbar(k.temp) : ""}
+      ${rows([k.temp != null && ["Capacity", fmtB(k.size, 0)], life != null && ["Life left", life + "%"], k.hours != null && ["Powered on", k.hours.toLocaleString() + " hours"], k.errors != null && ["Read/write errors", k.errors], k.tempMax && ["Highest temp seen", k.tempMax + "°C"]])}
+      ${k.temp == null ? `<div class="hint2">Open as admin to see SSD temperature, life left and hours.</div>` : ""}</div>`);
+  }
+
+  // Battery
+  const b = d.bat || {};
+  if (d.battery != null && (b.full || b.design)){
+    const health = b.design && b.full ? Math.min(100, b.full / b.design * 100) : null;
+    const hb = health == null ? "" : health >= 80 ? "b-ok" : health >= 60 ? "b-warn" : "b-bad";
+    const tl = b.timeLeft ? `${Math.floor(b.timeLeft / 3600)}h ${Math.round(b.timeLeft % 3600 / 60)}m` : null;
+    const rate = b.rateW ? (b.rateW > 0 ? `Charging at ${b.rateW} W` : `Using ${Math.abs(b.rateW)} W`) : (d.charging ? "Plugged in, not charging" : "–");
+    tiles.push(`<div class="card tile"><div class="th">${ico("#f2c94c", '<rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2"/><path d="M6 10v4M9.5 10v4"/>')}<div><b>Battery</b><small>${esc([b.maker, b.model].filter(Boolean).join(" ").trim() || "Laptop battery")}</small></div>${health != null ? `<span class="badge2 ${hb}">${health >= 80 ? "Good" : health >= 60 ? "Worn" : "Very worn"}</span>` : ""}</div>
+      <div class="big"><b class="num">${health != null ? Math.round(health) + "%" : d.battery + "%"}</b><span>${health != null ? "health" : "charge"}</span></div>
+      ${health != null ? `<div class="track" style="height:6px;margin:4px 0 14px"><i style="width:${health.toFixed(1)}%;background:${health >= 80 ? "var(--ok)" : health >= 60 ? "var(--warn)" : "var(--bad)"}"></i></div>` : ""}
+      ${rows([["Charge now", d.battery + "%" + (d.charging ? " ⚡" : "")], b.design && ["Original capacity", (b.design / 1000).toFixed(1) + " Wh"], b.full && ["Holds now", (b.full / 1000).toFixed(1) + " Wh"], ["Power", rate], tl && !d.charging && ["Time left", tl], b.cycles && ["Charge cycles", b.cycles]])}
+      ${health != null && health < 70 ? `<div class="hint2">The battery has lost ${Math.round(100 - health)}% of its original capacity, so it runs out faster than when new.</div>` : ""}</div>`);
+  }
+  $("hw").innerHTML = tiles.join("");
+}
+
+function renderNet(d){
+  const nm = d.netMon || {}, body = $("netBody");
+  if (!d.elevated){
+    $("netSum").textContent = "";
+    body.innerHTML = `<div class="nempty">Seeing which app uses your internet needs admin rights.<div style="margin-top:12px"><button class="btn blue" data-elev="1" style="height:34px">Restart as admin</button></div></div>`;
+    return;
+  }
+  if (nm.error){ body.innerHTML = `<div class="nempty">Couldn't start network tracking: ${esc(nm.error)}</div>`; return; }
+  const apps = (d.netApps || []).map(a => ({...a, now: a.rx + a.tx, tot: a.totRx + a.totTx}))
+    .sort((a, b) => (b.now - a.now) || (b.tot - a.tot)).slice(0, 25);
+  const nowRx = apps.reduce((s, a) => s + a.rx, 0), nowTx = apps.reduce((s, a) => s + a.tx, 0);
+  const totAll = apps.reduce((s, a) => s + a.tot, 0) || 1;
+  $("netSum").innerHTML = `Now <span class="dn">↓ ${fmtRate(nowRx)}</span> &nbsp;<span class="upc">↑ ${fmtRate(nowTx)}</span>`;
+  if (!apps.length){ body.innerHTML = `<div class="nempty">${nm.running ? "Watching… no app has used the internet yet." : "Starting network tracking…"}</div>`; return; }
+  body.innerHTML = `<div class="nrow h"><span>App</span><span class="r">Download now</span><span class="r">Upload now</span><span>Share of traffic</span><span class="r">Total used</span></div>` +
+    apps.map(a => {
+      const label = a.name === "Exited process" ? "Closed apps" : (a.desc || a.name);
+      return `<div class="nrow ${a.now < 1024 ? "idle" : ""}"><div class="nmc">${icon(a.exe, a.name)}<b>${esc(label)}</b></div>
+      <span class="r num dn">${a.rx >= 1024 ? fmtRate(a.rx) : "–"}</span><span class="r num upc">${a.tx >= 1024 ? fmtRate(a.tx) : "–"}</span>
+      <div class="share"><i style="width:${(a.totRx / totAll * 100).toFixed(1)}%;background:#5fb0ff"></i><i style="width:${(a.totTx / totAll * 100).toFixed(1)}%;background:#f6a623"></i></div>
+      <span class="r num">${fmtB(a.tot)}<small class="muted" style="display:block;font-size:11.5px">↓ ${fmtB(a.totRx)} · ↑ ${fmtB(a.totTx)}</small></span></div>`;
+    }).join("");
+}
+
+/* ---------- Speed test ---------- */
+const gFrac = v => Math.min(1, Math.log10(1 + Math.max(0, v)) / Math.log10(1001));
+(function ticks(){
+  $("gTicks").innerHTML = [0, 10, 50, 100, 250, 500, 1000].map(v => {
+    const a = (210 - gFrac(v) * 240) * Math.PI / 180;
+    return `<text x="${(120 + 68 * Math.cos(a)).toFixed(1)}" y="${(105 - 68 * Math.sin(a) + 3).toFixed(1)}">${v}</text>`;
+  }).join("");
+})();
+let stTimer = null;
+function openSpeed(){ $("speed").classList.add("show"); pollSpeed(); }
+function closeSpeed(){ $("speed").classList.remove("show"); }
+async function startSpeed(){
+  $("stGo").disabled = true; $("stGo").textContent = "Testing…";
+  ["rPing","rDown","rUp"].forEach(id => $(id).textContent = "–"); $("rJit").textContent = "jitter –";
+  try { await api("/api/speedtest", "POST"); } catch { toast("Couldn't start the speed test."); }
+  pollSpeed();
+}
+async function pollSpeed(){
+  clearTimeout(stTimer);
+  let s; try { s = await api("/api/speedtest"); } catch { stTimer = setTimeout(pollSpeed, 600); return; }
+  const ph = s.phase, val = ph === "download" || ph === "upload" ? s.live : ph === "done" ? s.down : 0;
+  $("gArc").style.strokeDashoffset = 100 - gFrac(val) * 100;
+  $("gNum").textContent = ph === "ping" ? (s.ping ? Math.round(s.ping) : "…") : val >= 100 ? Math.round(val) : val.toFixed(1);
+  $("gUnit").textContent = ph === "ping" ? "ms" : "Mbps";
+  $("gPh").textContent = {idle:"Ready", ping:"Checking ping", download:"Download", upload:"Upload", done:"Download speed", error:"Failed"}[ph] || ph;
+  $("stBar").style.width = (s.progress * 100) + "%";
+  $("tPing").classList.toggle("on", ph === "ping"); $("tDown").classList.toggle("on", ph === "download"); $("tUp").classList.toggle("on", ph === "upload");
+  if (s.ping){ $("rPing").textContent = Math.round(s.ping) + " ms"; $("rJit").textContent = "jitter " + s.jitter.toFixed(1) + " ms"; }
+  if (s.down) $("rDown").textContent = s.down >= 100 ? Math.round(s.down) : s.down.toFixed(1);
+  else if (ph === "download") $("rDown").textContent = s.live.toFixed(1);
+  if (s.up) $("rUp").textContent = s.up >= 100 ? Math.round(s.up) : s.up.toFixed(1);
+  else if (ph === "upload") $("rUp").textContent = s.live.toFixed(1);
+  if (s.server) $("stSrv").textContent = "Cloudflare server: " + s.server;
+  $("stData").textContent = s.data ? "Used " + fmtB(s.data) + " of data" : "";
+  if (s.running){ $("stGo").disabled = true; $("stGo").textContent = "Testing…"; stTimer = setTimeout(pollSpeed, 250); }
+  else {
+    $("stGo").disabled = false; $("stGo").textContent = ph === "idle" ? "Start test" : "Run again";
+    if (s.error) toast(s.error);
+  }
+}
+
+function renderTable(gs){
+  gs = gs || groups();
+  const q = $("q").value.trim().toLowerCase(), grouped = $("grp").checked;
+  const inTab = g => tab === "all" || (tab === "apps" ? g.app : tab === "bg" ? (!g.app && !g.prot) : (g.prot && !g.app));
+  const match = r => !q || (r.name + " " + r.desc + " " + r.title).toLowerCase().includes(q) || String(r.pid ?? "") === q;
+  let items = grouped ? gs.filter(inTab).filter(g => match(g) || g.kids.some(match))
+                      : data.procs.filter(p => inTab(p)).filter(match).map(p => ({...p, key:"p" + p.pid, count:1, kids:null}));
+  const val = r => sortK === "name" ? (r.desc || r.name).toLowerCase() : r[sortK];
+  items.sort((a, b) => { const x = val(a), y = val(b); return (x > y ? 1 : x < y ? -1 : 0) * sortDir; });
+
+  const c = {apps:0, bg:0, sys:0};
+  for (const g of gs){ if (g.app) c.apps++; else if (!g.prot) c.bg++; else c.sys++; }
+  $("cApps").textContent = c.apps; $("cBg").textContent = c.bg; $("cSys").textContent = c.sys; $("cAll").textContent = gs.length;
+  $("shown").textContent = items.length + " shown";
+  for (const th of document.querySelectorAll("#head th[data-k]")){
+    th.classList.toggle("on", th.dataset.k === sortK);
+    th.querySelector(".ar").textContent = th.dataset.k === sortK ? (sortDir < 0 ? "↓" : "↑") : "";
+  }
+
+  const chev = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>`;
+  const row = (r, kid) => {
+    const isG = !kid && r.kids && r.kids.length > 1, open = expanded.has(r.key);
+    const sub = kid ? `PID ${r.pid}${r.title ? " · " + esc(r.title) : ""}` : esc(r.title || (r.kids ? r.name + ".exe" : `${r.name}.exe · PID ${r.pid}`));
+    return `<tr class="${kid ? "kid" : ""}">
+      <td><div class="nmc">${kid ? "" : `<span class="car ${open ? "open" : ""}" ${isG ? `data-x="${esc(r.key)}"` : `style="visibility:hidden"`}>${chev}</span>${icon(r.exe, r.name)}`}
+        <div class="tx"><div class="a">${esc(kid ? r.name + ".exe" : (r.desc || r.name))}${!kid && r.app && tab !== "apps" ? '<span class="tag">APP</span>' : ""}</div><div class="b">${sub}</div></div></div></td>
+      <td class="num muted">${kid ? r.threads + " thr" : r.count}</td>
+      <td class="num">${heat(r.cpu, 4, 35, r.cpu.toFixed(1) + "%", "var(--cpu)")}</td>
+      <td class="num">${heat(r.ws, 250 * 2 ** 20, 2 * 2 ** 30, fmtB(r.ws), "var(--mem)")}</td>
+      <td class="num muted">${fmtB(r.priv)}</td>
+      <td class="num">${r.io >= 1024 ? heat(r.io, 2 ** 20, 30 * 2 ** 20, fmtRate(r.io), "var(--disk)") : '<span class="muted">–</span>'}</td>
+      <td class="num">${r.gpu >= 0.1 ? heat(r.gpu, 3, 40, r.gpu.toFixed(1) + "%", "var(--gpu)") : '<span class="muted">–</span>'}</td>
+      <td>${endBtn(r, kid)}</td></tr>`;
+  };
+  let html = "";
+  for (const r of items){
+    html += row(r, false);
+    if (grouped && r.kids && r.kids.length > 1 && expanded.has(r.key)) html += [...r.kids].sort((a, b) => b.ws - a.ws).map(k => row(k, true)).join("");
+  }
+  $("rows").innerHTML = html || `<tr><td colspan="8" class="empty">Nothing here${q ? ` matches “${esc(q)}”` : ""}.</td></tr>`;
+}
+
+/* ---------- Loop ---------- */
+function setLive(state, txt){ $("live").className = "live " + state; $("liveTxt").textContent = txt; }
+async function tick(){
+  clearTimeout(timer);
+  if (stopped) return;
+  try {
+    data = await api("/api/stats");
+    if (!modalOpen) render();
+    setLive(paused ? "paused" : "", paused ? "Paused" : "Live");
+    if (!paused) timer = setTimeout(tick, data.warm ? 1500 : 450);
+  } catch (e) {
+    setLive("off", "Reconnecting…");
+    timer = setTimeout(tick, 1500);
+  }
+}
+
+async function boot(){
+  const st = $("spStatus"), bar = $("spBar"), t0 = Date.now();
+  const step = (txt, pct) => { st.textContent = txt; bar.style.width = pct + "%"; };
+  step("Connecting…", 12);
+  for (;;){
+    try {
+      data = await api("/api/stats"); break;
+    } catch { step("Waiting for PC Monitor…", 12); await new Promise(r => setTimeout(r, 800)); }
+  }
+  step("Reading " + data.procs.length + " processes…", 48);
+  await new Promise(r => setTimeout(r, 450));
+  step("Measuring CPU, disk and network…", 74);
+  data = await api("/api/stats");
+  if (!data.warm){ await new Promise(r => setTimeout(r, 400)); data = await api("/api/stats"); }
+  step("Ready", 100);
+  render();
+  await new Promise(r => setTimeout(r, Math.max(250, 1400 - (Date.now() - t0))));
+  $("splash").classList.add("hide");
+  document.body.classList.add("ready");
+  timer = setTimeout(tick, 1200);
+  if (location.hash === "#speed") openSpeed();
+}
+
+/* ---------- Clean memory ---------- */
+let countAnim;
+async function clean(){
+  if (busy) return;
+  busy = true;
+  const b = $("cleanBtn"); b.classList.add("busy"); b.disabled = true; $("cleanTxt").textContent = "Cleaning…";
+  try {
+    const r = await api("/api/clean", "POST");
+    lastClean = {t: Date.now(), freed: r.freed};
+    showResult(r);
+    tick();
+  } catch { toast("Couldn't clean memory."); }
+  b.classList.remove("busy"); b.disabled = false; $("cleanTxt").textContent = "Clean memory"; busy = false;
+}
+function showResult(r){
+  const pB = (1 - r.before / r.total) * 100, pA = (1 - r.after / r.total) * 100;
+  $("rsTitle").textContent = r.freed > 50 * 2 ** 20 ? "Memory cleaned" : "Memory already lean";
+  $("rsSub").textContent = r.elevated ? "Deep clean · same method as Mem Reduct" : "Quick clean";
+  $("rsB").style.width = "0"; $("rsA").style.width = "0";
+  $("rsBv").textContent = Math.round(pB) + "%"; $("rsAv").textContent = Math.round(pA) + "%";
+  $("rsSteps").innerHTML = r.done.map(s => `<li>${esc(s)}</li>`).join("") + r.failed.map(s => `<li class="no">${esc(s)} (skipped)</li>`).join("");
+  $("rsNote").hidden = r.elevated;
+  $("result").classList.add("show");
+  requestAnimationFrame(() => setTimeout(() => { $("rsB").style.width = pB + "%"; $("rsA").style.width = pA + "%"; }, 60));
+  const start = performance.now(), dur = 900;
+  cancelAnimationFrame(countAnim);
+  const stepF = now => { const k = Math.min(1, (now - start) / dur), e = 1 - Math.pow(1 - k, 3);
+    $("rsBig").innerHTML = `${fmtB(r.freed * e)} <small>freed</small>`; if (k < 1) countAnim = requestAnimationFrame(stepF); };
+  countAnim = requestAnimationFrame(stepF);
+  clearTimeout(showResult.h);
+  if (r.elevated) showResult.h = setTimeout(() => $("result").classList.remove("show"), 9000);
+}
+async function elevate(){
+  try {
+    const r = await api("/api/elevate", "POST");
+    if (!r.ok){ toast(r.error || "Admin permission was not given."); return; }
+    if (r.already){ toast("Already running as admin."); return; }
+    $("result").classList.remove("show");
+    toast("Restarting PC Monitor as admin…");
+    setLive("off", "Restarting…");
+  } catch { toast("Couldn't restart as admin."); }
+}
+
+/* ---------- UI helpers ---------- */
+function toast(msg){ const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 3800); }
+let modalOpen = false;
+function ask(title, text, okTxt, iconHtml){
+  return new Promise(res => {
+    modalOpen = true;
+    $("mT").textContent = title; $("mP").textContent = text; $("mYes").textContent = okTxt; $("mIc").innerHTML = iconHtml || "";
+    $("mIc").style.display = iconHtml ? "" : "none";
+    $("modal").classList.add("show"); setTimeout(() => $("mYes").focus(), 50);
+    const done = v => { $("modal").classList.remove("show"); modalOpen = false; $("mYes").onclick = $("mNo").onclick = null; res(v); };
+    $("mYes").onclick = () => done(true); $("mNo").onclick = () => done(false);
+    $("modal").onclick = e => { if (e.target === $("modal")) done(false); };
+  });
+}
+
+document.addEventListener("click", async e => {
+  const x = e.target.closest("[data-x]");
+  if (x){ const k = x.dataset.x; expanded.has(k) ? expanded.delete(k) : expanded.add(k); renderTable(); return; }
+  const th = e.target.closest("th[data-k]");
+  if (th){ const k = th.dataset.k; if (sortK === k) sortDir *= -1; else { sortK = k; sortDir = k === "name" ? 1 : -1; } renderTable(); return; }
+  const tb = e.target.closest("#tabs button");
+  if (tb){ tab = tb.dataset.t; document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b === tb)); renderTable(); return; }
+  if (e.target.closest("#limChip") || e.target.closest("[data-elev]")){ elevate(); return; }
+  const b = e.target.closest(".endbtn");
+  if (b){
+    const n = b.dataset.n, many = b.dataset.name && +b.dataset.c > 1, ws = +b.dataset.ws;
+    const ic = b.dataset.exe ? `<img src="/icon?t=${TOKEN}&p=${encodeURIComponent(b.dataset.exe)}" alt="">` : "";
+    const ok = await ask(`End ${n}?`,
+      (many ? `All ${b.dataset.c} of its processes will close right away` : "It will close right away") + `, freeing about ${fmtB(ws)} of RAM. Unsaved work in it will be lost.`,
+      many ? "End all" : "End", ic);
+    if (!ok) return;
+    try {
+      const r = await api(b.dataset.pid ? "/api/kill?pid=" + b.dataset.pid : "/api/killname?name=" + encodeURIComponent(b.dataset.name), "POST");
+      toast(r.errors.length ? (r.killed ? `Ended ${r.killed}. ` : "") + r.errors[0] : `Ended ${n}` + (r.killed > 1 ? ` (${r.killed} processes)` : ""));
+    } catch { toast("Couldn't end it."); }
+    setTimeout(tick, 500);
+  }
+});
+$("cleanBtn").onclick = clean; $("cleanBtn2").onclick = clean;
+$("rsX").onclick = () => $("result").classList.remove("show");
+$("elevBtn").onclick = elevate;
+$("q").addEventListener("input", () => data && renderTable());
+$("grp").addEventListener("change", () => data && renderTable());
+$("pauseBtn").onclick = () => {
+  paused = !paused;
+  $("pauseIco").innerHTML = paused ? '<path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5z"/>' : '<rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/>';
+  $("pauseBtn").title = paused ? "Resume updates" : "Pause updates";
+  setLive(paused ? "paused" : "", paused ? "Paused" : "Live");
+  api(paused ? "/api/pause" : "/api/resume", "POST").catch(() => {});
+  if (!paused) tick(); else clearTimeout(timer);
+};
+$("speedBtn").onclick = openSpeed; $("speedBtn2").onclick = openSpeed;
+$("spX").onclick = closeSpeed; $("stClose").onclick = closeSpeed;
+$("speed").onclick = e => { if (e.target === $("speed")) closeSpeed(); };
+$("stGo").onclick = startSpeed;
+$("quitBtn").onclick = async () => {
+  if (!await ask("Exit PC Monitor?", "This stops PC Monitor in the background. You can open it again anytime from the desktop shortcut.", "Exit")) return;
+  stopped = true; clearTimeout(timer);
+  try { await api("/api/quit", "POST"); } catch {}
+  document.querySelector(".top").remove(); $("result").remove();
+  $("main").innerHTML = `<div class="stopped"><div><h2>PC Monitor stopped</h2><p>You can close this tab. Open it again from the desktop shortcut.</p></div></div>`;
+};
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape"){ if (modalOpen) $("mNo").click(); else if ($("speed").classList.contains("show")) closeSpeed(); else $("result").classList.remove("show"); }
+  if (e.key === "/" && document.activeElement !== $("q")){ e.preventDefault(); $("q").focus(); }
+});
+boot();
+</script>
+</body>
+</html>
